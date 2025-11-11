@@ -1,0 +1,74 @@
+version: '3.8'
+
+services:
+  # MongoDB para almacenamiento de datos no estructurados
+  mongodb:
+    image: mongo:7.0
+    container_name: visionia-mongodb
+    restart: unless-stopped
+    environment:
+      - MONGO_INITDB_DATABASE=visionia_db
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongodb_data:/data/db
+    networks:
+      - visionia-network
+    healthcheck:
+      test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # API de VisionIA
+  visionia-api:
+    build: .
+    container_name: visionia-api
+    restart: unless-stopped
+    ports:
+      - "8002:8002"
+    environment:
+      # API
+      - PORT=8002
+      - HOST=0.0.0.0
+      - DEBUG=False
+      - RELOAD=False
+      
+      # MongoDB
+      - MONGODB_URL=mongodb://mongodb:27017
+      - DATABASE_NAME=visionia_db
+      
+      # Paths
+      - MODELS_PATH=/app/models
+      - UPLOAD_PATH=/app/uploads
+      - TEMP_PATH=/app/temp
+      
+      # Integración
+      - GESTOR_API_URL=http://gestor-api:8080
+      - ANALITICA_API_URL=http://analitica-api:8000
+      
+      # Logging
+      - LOG_LEVEL=INFO
+    volumes:
+      - ./uploads:/app/uploads
+      - ./models:/app/models
+      - ./logs:/app/logs
+    depends_on:
+      mongodb:
+        condition: service_healthy
+    networks:
+      - visionia-network
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8002/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+
+volumes:
+  mongodb_data:
+    driver: local
+
+networks:
+  visionia-network:
+    driver: bridge
